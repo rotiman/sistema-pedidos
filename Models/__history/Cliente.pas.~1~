@@ -1,0 +1,177 @@
+unit Cliente;
+
+interface
+
+uses
+  System.SysUtils;
+
+type
+  TCliente = class
+  private
+    FCodigo: Integer;
+    FNome: string;
+    FEmail: string;
+    FTelefone: string;
+    FEndereco: string;
+    FCidade: string;
+    FUF: string;
+    FCEP: string;
+    FDataCadastro: TDateTime;
+    FAtivo: Boolean;
+    
+    procedure SetNome(const Value: string);
+    procedure SetEmail(const Value: string);
+    procedure SetTelefone(const Value: string);
+    procedure SetCEP(const Value: string);
+    
+  public
+    constructor Create; overload;
+    constructor Create(const ACodigo: Integer; const ANome: string); overload;
+    destructor Destroy; override;
+    
+    // Métodos de validação
+    function IsValid: Boolean;
+    function GetValidationErrors: string;
+    
+    // Métodos utilitários
+    function ToString: string; override;
+    function ToJSON: string;
+    
+    // Properties com validação
+    property Codigo: Integer read FCodigo write FCodigo;
+    property Nome: string read FNome write SetNome;
+    property Email: string read FEmail write SetEmail;
+    property Telefone: string read FTelefone write SetTelefone;
+    property Endereco: string read FEndereco write FEndereco;
+    property Cidade: string read FCidade write FCidade;
+    property UF: string read FUF write FUF;
+    property CEP: string read FCEP write SetCEP;
+    property DataCadastro: TDateTime read FDataCadastro write FDataCadastro;
+    property Ativo: Boolean read FAtivo write FAtivo;
+  end;
+
+implementation
+
+uses
+  System.RegularExpressions,
+  System.JSON;
+
+{ TCliente }
+
+constructor TCliente.Create;
+begin
+  inherited Create;
+  FCodigo := 0;
+  FNome := '';
+  FEmail := '';
+  FTelefone := '';
+  FEndereco := '';
+  FCidade := '';
+  FUF := '';
+  FCEP := '';
+  FDataCadastro := Now;
+  FAtivo := True;
+end;
+
+constructor TCliente.Create(const ACodigo: Integer; const ANome: string);
+begin
+  Create;
+  FCodigo := ACodigo;
+  SetNome(ANome);
+end;
+
+destructor TCliente.Destroy;
+begin
+  // Cleanup se necessário
+  inherited Destroy;
+end;
+
+function TCliente.GetValidationErrors: string;
+var
+  Errors: TStringBuilder;
+begin
+  Errors := TStringBuilder.Create;
+  try
+    if Trim(FNome) = '' then
+      Errors.AppendLine('Nome é obrigatório');
+      
+    if Length(Trim(FNome)) < 2 then
+      Errors.AppendLine('Nome deve ter pelo menos 2 caracteres');
+      
+    if (Trim(FEmail) <> '') and not TRegEx.IsMatch(FEmail, '^[\w\.-]+@[\w\.-]+\.[a-zA-Z]{2,}$') then
+      Errors.AppendLine('Email inválido');
+      
+    if (Trim(FCEP) <> '') and not TRegEx.IsMatch(FCEP, '^\d{5}-?\d{3}$') then
+      Errors.AppendLine('CEP inválido');
+      
+    if (Trim(FUF) <> '') and (Length(Trim(FUF)) <> 2) then
+      Errors.AppendLine('UF deve ter 2 caracteres');
+      
+    Result := Errors.ToString;
+  finally
+    Errors.Free;
+  end;
+end;
+
+function TCliente.IsValid: Boolean;
+begin
+  Result := Trim(GetValidationErrors) = '';
+end;
+
+procedure TCliente.SetCEP(const Value: string);
+var
+  CleanCEP: string;
+begin
+  // Remove caracteres não numéricos e formata
+  CleanCEP := TRegEx.Replace(Value, '[^0-9]', '');
+  if Length(CleanCEP) = 8 then
+    FCEP := Copy(CleanCEP, 1, 5) + '-' + Copy(CleanCEP, 6, 3)
+  else
+    FCEP := Value;
+end;
+
+procedure TCliente.SetEmail(const Value: string);
+begin
+  FEmail := Trim(LowerCase(Value));
+end;
+
+procedure TCliente.SetNome(const Value: string);
+begin
+  FNome := Trim(Value);
+end;
+
+procedure TCliente.SetTelefone(const Value: string);
+begin
+  // Remove caracteres não numéricos
+  FTelefone := TRegEx.Replace(Value, '[^0-9]', '');
+end;
+
+function TCliente.ToJSON: string;
+var
+  JSONObj: TJSONObject;
+begin
+  JSONObj := TJSONObject.Create;
+  try
+    JSONObj.AddPair('codigo', TJSONNumber.Create(FCodigo));
+    JSONObj.AddPair('nome', FNome);
+    JSONObj.AddPair('email', FEmail);
+    JSONObj.AddPair('telefone', FTelefone);
+    JSONObj.AddPair('endereco', FEndereco);
+    JSONObj.AddPair('cidade', FCidade);
+    JSONObj.AddPair('uf', FUF);
+    JSONObj.AddPair('cep', FCEP);
+    JSONObj.AddPair('dataCadastro', DateTimeToStr(FDataCadastro));
+    JSONObj.AddPair('ativo', TJSONBool.Create(FAtivo));
+    
+    Result := JSONObj.ToString;
+  finally
+    JSONObj.Free;
+  end;
+end;
+
+function TCliente.ToString: string;
+begin
+  Result := Format('Cliente: %d - %s (%s)', [FCodigo, FNome, FEmail]);
+end;
+
+end.

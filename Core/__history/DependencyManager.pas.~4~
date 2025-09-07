@@ -1,0 +1,172 @@
+﻿unit DependencyManager;
+
+interface
+
+uses
+  System.SysUtils,
+  System.Generics.Collections,
+  FireDAC.Comp.Client,
+  IClienteRepo,
+  IClienteServ,
+  ClienteRepository,
+  ClienteService,
+  ClienteController;
+
+type
+  // Singleton para gerenciar dependências
+  TDependencyManager = class
+  private
+    class var FInstance: TDependencyManager;
+    
+    FConnection: TFDConnection;
+    FClienteRepository: IClienteRepository;
+    FClienteService: IClienteService;
+    FClienteController: TClienteController;
+    
+    constructor CreatePrivate;
+    procedure ConfigurarDependencias;
+    procedure LiberarDependencias;
+    
+  public
+    class function GetInstance: TDependencyManager;
+    class procedure ReleaseInstance;
+    
+    destructor Destroy; override;
+    
+    // Métodos para obter instâncias
+    function GetConnection: TFDConnection;
+    function GetClienteRepository: IClienteRepository;
+    function GetClienteService: IClienteService;
+    function GetClienteController: TClienteController;
+    
+    // Métodos de configuração
+    procedure InicializarDependencias(AConnection: TFDConnection);
+    procedure FinalizarDependencias;
+    
+    // Propriedades somente leitura
+    property Connection: TFDConnection read GetConnection;
+    property ClienteRepository: IClienteRepository read GetClienteRepository;
+    property ClienteService: IClienteService read GetClienteService;
+    //property ClienteController: TClienteController read GetClienteController;
+  end;
+
+implementation
+
+{ TDependencyManager }
+
+class function TDependencyManager.GetInstance: TDependencyManager;
+begin
+  if not Assigned(FInstance) then
+    FInstance := TDependencyManager.CreatePrivate;
+  Result := FInstance;
+end;
+
+class procedure TDependencyManager.ReleaseInstance;
+begin
+  if Assigned(FInstance) then
+  begin
+    FInstance.Free;
+    FInstance := nil;
+  end;
+end;
+
+constructor TDependencyManager.CreatePrivate;
+begin
+  inherited Create;
+  FConnection := nil;
+  FClienteRepository := nil;
+  FClienteService := nil;
+  FClienteController := nil;
+end;
+
+destructor TDependencyManager.Destroy;
+begin
+  FinalizarDependencias;
+  inherited Destroy;
+end;
+
+procedure TDependencyManager.InicializarDependencias(AConnection: TFDConnection);
+begin
+  if not Assigned(AConnection) then
+    raise Exception.Create('Conexão não pode ser nula');
+    
+  FConnection := AConnection;
+  ConfigurarDependencias;
+end;
+
+procedure TDependencyManager.ConfigurarDependencias;
+begin
+  try
+    // Verificar se a conexão está ativa
+    if not FConnection.Connected then
+      raise Exception.Create('Conexão com o banco de dados não está ativa');
+    
+    // Criar Repository
+    FClienteRepository := TClienteRepository.Create(FConnection);
+    
+    // Criar Service injetando Repository
+    FClienteService := TClienteService.Create(FClienteRepository);
+    
+    // Criar Controller injetando Service
+    FClienteController := TClienteController.Create(FClienteService);
+    
+  except
+    on E: Exception do
+    begin
+      LiberarDependencias;
+      raise Exception.Create('Erro ao configurar dependências: ' + E.Message);
+    end;
+  end;
+end;
+
+procedure TDependencyManager.LiberarDependencias;
+begin
+  // Liberar na ordem inversa da criação
+  if Assigned(FClienteController) then
+  begin
+    FClienteController.Free;
+    FClienteController := nil;
+  end;
+  
+  // Interfaces são liberadas automaticamente pelo reference counting
+  FClienteService := nil;
+  FClienteRepository := nil;
+  
+  // Conexão é gerenciada externamente, apenas removemos a referência
+  FConnection := nil;
+end;
+
+procedure TDependencyManager.FinalizarDependencias;
+begin
+  LiberarDependencias;
+end;
+
+function TDependencyManager.GetConnection: TFDConnection;
+begin
+  if not Assigned(FConnection) then
+    raise Exception.Create('Dependências não foram inicializadas. Chame InicializarDependencias primeiro.');
+  Result := FConnection;
+end;
+
+function TDependencyManager.GetClienteRepository: IClienteRepository;
+begin
+  if not Assigned(FClienteRepository) then
+    raise Exception.Create('Repository não foi inicializado. Chame InicializarDependencias primeiro.');
+  Result := FClienteRepository;
+end;
+
+function TDependencyManager.GetClienteService: IClienteService;
+begin
+  if not Assigned(FClienteService) then
+    raise Exception.Create('Service não foi inicializado. Chame InicializarDependencias primeiro.');
+  Result := FClienteService;
+end;
+
+function TDependencyManager.GetClienteController: TClienteController;
+begin
+  if not Assigned(FClienteController) then
+    raise Exception.Create('Controller não foi inicializado. Chame InicializarDependencias primeiro.');
+  Result := FClienteController;
+end;
+
+end.
